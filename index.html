@@ -785,6 +785,11 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
                       <option value="20">20 años</option>
                       <option value="25">25 años</option>
                     </select>
+                    <label class="check-label" style="margin-top:8px">
+                      <input id="limitar65" type="checkbox" checked>
+                      Limitar las aportaciones a los 65 años
+                    </label>
+                    <div class="fhint">Desactiva para simular el plazo completo. No confirma elegibilidad ni permanencia contractual.</div>
                   </div>
                   <div class="fg">
                     <label class="fl">¿Cuánto te gustaría recibir al mes en tu retiro?</label>
@@ -835,14 +840,10 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
                     </select>
                   </div>
                   <div class="fg">
-                    <label class="fl">Devolución ISR estimada (%)</label>
-                    <select class="fi" id="isrPct" disabled>
-                      <option value="0">0%</option>
-                      <option value="10">10%</option>
-                      <option value="20" selected>20%</option>
-                      <option value="30">30%</option>
-                      <option value="35">35%</option>
-                    </select>
+                    <label class="fl" for="ingresoMensualCliente">Ingreso mensual gravable (MXN)</label>
+                    <input class="fi" id="ingresoMensualCliente" type="number" min="0" step="0.01" placeholder="Ej. 50000" disabled>
+                    <div class="fhint" id="isrPctHint">Sin ingreso: tasa ilustrativa del 20%, sin tope de ingreso calculado.</div>
+                    <input type="hidden" id="isrPct" value="20">
                   </div>
                 </div>
 
@@ -988,10 +989,10 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
             <div class="ic-optional">El titular puede solicitar disposición total o parcial conforme a las condiciones del producto y normativa aplicable. El ingreso mensual mostrado es únicamente una referencia ilustrativa.</div>
           </div>
           <div class="ingreso-card desde65">
-            <div class="ic-tag">Desde los 65 años</div>
+            <div class="ic-tag" id="dualEndTag">Desde los 65 años</div>
             <div class="ic-exento" id="exento65Tag">—</div>
             <div class="ic-amount" id="pmtReal">—</div>
-            <div class="ic-caption">Durante 20 años · sobre capital a los 65</div>
+            <div class="ic-caption" id="dualEndCaption">Durante 20 años · sobre capital a los 65</div>
             <div class="ic-ref">
               <span>Capital base</span>
               <strong id="capitalBase65">—</strong>
@@ -1010,7 +1011,7 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
             <div class="ic-tag" id="singleTag">Desde los 65 años</div>
             <div class="ic-exento" id="singleExento">—</div>
             <div class="ic-amount" id="pmtRealSingle">—</div>
-            <div class="ic-caption">Durante 20 años · sobre capital proyectado a los 65</div>
+            <div class="ic-caption" id="singleEndCaption">Durante 20 años · sobre capital proyectado a los 65</div>
             <div class="ic-ref">
               <span>Capital base</span>
               <strong id="capitalBase65Single">—</strong>
@@ -1049,7 +1050,7 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
             <strong id="isrReinvertido">—</strong>
           </div>
           <div class="isr-mini featured">
-            <span>2. Impacto proyectado a los 65</span>
+            <span id="isrImpactoLabel">2. Impacto proyectado a los 65</span>
             <strong id="isrImpacto65">—</strong>
           </div>
           <div class="isr-mini">
@@ -1264,7 +1265,7 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
         <div class="report-value" id="rptISRReinvertido">—</div>
       </div>
       <div class="report-item featured">
-        <div class="report-label">2. Impacto proyectado a los 65</div>
+        <div class="report-label" id="rptISRImpactoLabel">2. Impacto proyectado a los 65</div>
         <div class="report-value" id="rptISRImpacto65">—</div>
       </div>
       <div class="report-item">
@@ -1328,6 +1329,40 @@ td{padding:9px;border-bottom:1px solid #edf2f7;color:#334155;font-weight:600}
 <script>
 const $ = id => document.getElementById(id);
 const money = v => new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(v)||0);
+
+// Tarifa anual Art. 152 LISR vigente 2026 (Anexo 8 RMF 2026, DOF 28-dic-2025). Verificar cada año.
+const TARIFA_ISR_ANUAL_2026=[
+  {li:0.01,       ls:10135.11,    cuota:0,          tasa:0.0192},
+  {li:10135.12,   ls:86022.11,    cuota:194.59,     tasa:0.0640},
+  {li:86022.12,   ls:151176.19,   cuota:5051.37,    tasa:0.1088},
+  {li:151176.20,  ls:175735.66,   cuota:12140.13,   tasa:0.1600},
+  {li:175735.67,  ls:210403.69,   cuota:16069.64,   tasa:0.1792},
+  {li:210403.70,  ls:424353.97,   cuota:22282.14,   tasa:0.2136},
+  {li:424353.98,  ls:668840.14,   cuota:67981.92,   tasa:0.2352},
+  {li:668840.15,  ls:1276925.98,  cuota:125485.07,  tasa:0.3000},
+  {li:1276925.99, ls:1702567.97,  cuota:307910.81,  tasa:0.3200},
+  {li:1702567.98, ls:5107703.92,  cuota:444116.23,  tasa:0.3400},
+  {li:5107703.93, ls:Infinity,    cuota:1601862.46, tasa:0.3500}
+];
+const UMA_ANUAL_2026=42794.64; // UMA diaria $117.31, vigente desde 1-feb-2026 (INEGI)
+function tramoISR(baseGravable){
+  const base=Math.max(0,baseGravable);
+  return TARIFA_ISR_ANUAL_2026.find(t=>base>=t.li&&base<=t.ls)||TARIFA_ISR_ANUAL_2026[TARIFA_ISR_ANUAL_2026.length-1];
+}
+function tasaMarginal(baseGravable){ return tramoISR(baseGravable).tasa; }
+function topeDeducible151(ingresoAnual){ return Math.min(ingresoAnual*0.10,UMA_ANUAL_2026*5); }
+// Misma lógica fiscal que GarBa Advisor: estimación por tasa marginal, no ISR exacto.
+function actualizarTasaISRDesdeIngreso(){
+  const ingresoMensual = Number($('ingresoMensualCliente').value) || 0;
+  const tasa = ingresoMensual > 0 ? tasaMarginal(Math.round(ingresoMensual*1200)/100) : 0.20;
+  $('isrPct').value = String(Math.round(tasa*10000)/100);
+  $('isrPctHint').textContent = ingresoMensual > 0
+    ? 'Tasa marginal estimada: '+(tasa*100).toFixed(2)+'% · Tope anual: '+money(topeDeducible151(ingresoMensual*12))
+    : 'Sin ingreso: tasa ilustrativa del 20%, sin tope de ingreso calculado.';
+}
+function edadObjetivo(edad, plazo){
+  return $('limitar65').checked ? 65 : Math.max(65, edad+plazo);
+}
 
 const FIXED_FREQ = 12;
 const FIXED_RETIREMENT_YEARS = 20;
@@ -1395,6 +1430,11 @@ function validateForm(){
     e.classList.add('vis');
     return false;
   }
+  if($('limitar65').checked && edad >= 65){
+    e.textContent = 'Para simular aportaciones a partir de los 65 años, desactiva el límite.';
+    e.classList.add('vis');
+    return false;
+  }
   if(!(years > 0)){
     e.textContent = 'Selecciona los años que planeas aportar.';
     e.classList.add('vis');
@@ -1422,11 +1462,13 @@ function validateForm(){
 
 $('regimenFiscal').addEventListener('change',function(){
   const is151 = this.value === '151';
-  $('isrPct').disabled = !is151;
+  $('ingresoMensualCliente').disabled = !is151;
   $('reinvertISR').disabled = !is151;
-  $('isrPct').parentElement.style.opacity = is151 ? '1' : '.55';
+  $('ingresoMensualCliente').parentElement.style.opacity = is151 ? '1' : '.55';
+  actualizarTasaISRDesdeIngreso();
   $('reinvertISR').parentElement.style.opacity = is151 ? '1' : '.55';
 });
+$('ingresoMensualCliente').addEventListener('input', actualizarTasaISRDesdeIngreso);
 
 function linkWhatsApp(){
   const phone = advisorPhone();
@@ -1451,7 +1493,7 @@ function linkWhatsApp(){
 function calcularPMTRequerido(edadInicio,planY,metaHoy,infl,rAcc,rRet,yrsRet,freq,lump=0){
   if(!(edadInicio > 0 && planY > 0 && metaHoy > 0)) return 0;
 
-  const yrsTo65 = Math.max(0,65-edadInicio);
+  const yrsTo65 = Math.max(0,edadObjetivo(edadInicio,planY)-edadInicio);
   const yrsAport = Math.min(planY,yrsTo65);
   const gapYears = Math.max(0,yrsTo65-yrsAport);
   if(yrsAport <= 0) return 0;
@@ -1531,10 +1573,15 @@ function calcAccum(){
   const freq = FIXED_FREQ;
   const infl = parseFloat($('inflation').value)/100;
   const regimen = $('regimenFiscal').value;
+  actualizarTasaISRDesdeIngreso();
   const isrPct = parseFloat($('isrPct').value)/100;
   const reinv = $('reinvertISR').checked;
+  const ingresoMensualCliente = Number($('ingresoMensualCliente').value) || 0;
+  const topeDeducible = ingresoMensualCliente > 0 ? topeDeducible151(ingresoMensualCliente*12) : Infinity;
+  const limitar65 = $('limitar65').checked;
+  const edadProyeccion = edadObjetivo(edad,years);
 
-  const yrsTo65 = Math.max(0,65-edad);
+  const yrsTo65 = Math.max(0,edadProyeccion-edad);
   const yrsAport = Math.min(years,yrsTo65);
   const yrsExtra = Math.max(0,yrsTo65-yrsAport);
   const i = rate/freq;
@@ -1547,8 +1594,9 @@ function calcAccum(){
   let pmtYear = pmt0;
   let fondoPlan = lump;
   let fondoPlanSinISR = lump;
-  let fondo60 = edad < 60 ? null : saldo;
-  let fondo60SinISR = edad < 60 ? null : saldoSinISR;
+  let fondo60 = edad < 60 || (!limitar65 && edad > 60) ? null : saldo;
+  let fondo60SinISR = edad < 60 || (!limitar65 && edad > 60) ? null : saldoSinISR;
+  let fondo65Referencia = edad === 65 ? lump : null;
 
   const tbody = $('tbody');
   tbody.innerHTML = '';
@@ -1575,7 +1623,7 @@ function calcAccum(){
       }
 
       if(regimen === '151' && reinv && isrPct > 0){
-        benefAno = aportAno*isrPct;
+        benefAno = Math.min(aportAno,topeDeducible)*isrPct;
         saldo += benefAno;
         benefFiscal += benefAno;
       }
@@ -1590,11 +1638,12 @@ function calcAccum(){
       fondoPlan = saldo;
       fondoPlanSinISR = saldoSinISR;
     }
-    if(fondo60 === null && edadAct >= 60){
+    if((limitar65 || edad <= 60) && fondo60 === null && edadAct >= 60){
       fondo60 = saldo;
       fondo60SinISR = saldoSinISR;
     }
 
+    if(edadAct === 65) fondo65Referencia = saldo;
     chartLabels.push(`Año ${yr}`);
     chartData.push(saldo);
 
@@ -1611,8 +1660,9 @@ function calcAccum(){
   }
 
   const aportacionAnualPrimerAno = pmt0 * 12;
+  const aportacionDeduciblePrimerAno = Math.min(aportacionAnualPrimerAno,topeDeducible);
   const devolucionFiscalPrimerAno = regimen === '151'
-    ? Math.max(0, aportacionAnualPrimerAno * isrPct)
+    ? Math.max(0, aportacionDeduciblePrimerAno * isrPct)
     : 0;
 
   const fondo65 = saldo;
@@ -1631,7 +1681,13 @@ function calcAccum(){
   reportState.totalAportado = totalAportado;
   reportState.rendimiento = rendimiento;
   reportState.fondoPlan = fondoPlan;
+  // fondo65 conserva su nombre histórico por compatibilidad: saldo a la edad objetivo.
   reportState.fondo65 = fondo65;
+  reportState.edadProyeccion = edadProyeccion;
+  reportState.fondo65Referencia = fondo65Referencia;
+  reportState.ingresoMensualCliente = ingresoMensualCliente;
+  reportState.aportacionDeduciblePrimerAno = aportacionDeduciblePrimerAno;
+  reportState.reinversionFiscal = reinv;
   reportState.fondo60 = fondo60;
   reportState.benefFiscal = benefFiscal;
   reportState.devolucionFiscalPrimerAno = devolucionFiscalPrimerAno;
@@ -1654,12 +1710,13 @@ function calcAccum(){
   const es151 = regimen === '151';
   const casoEtapas = edadFinPlan < 60 ? 'Caso A · termina antes de los 60'
     : edadFinPlan < 65 ? 'Caso B · termina entre 60 y 65'
-    : 'Caso C · corte ilustrativo a los 65';
+    : edadFinPlan === 65 ? 'Caso C · corte ilustrativo a los 65'
+    : 'Plazo completo · aportaciones después de los 65';
 
   $('keyFondoPlan').textContent = money(fondo65);
   $('keyEdadPlan').textContent = edadFinPlan < 65
     ? `Capital proyectado a los 65 · fin estimado del periodo a los ${Math.round(edadFinPlan)} años`
-    : 'Capital proyectado a los 65 · corte ilustrativo de simulación';
+    : `Capital proyectado a los ${edadProyeccion} · ${edadProyeccion===65?'corte ilustrativo de simulación':'fin del plazo completo'}`;
   $('totalAportado').textContent = money(totalAportado);
   $('rendimiento').textContent = money(rendimiento);
   $('yearsPlan').textContent = `${casoEtapas} · ${yrsAport} años de aportación + ${yrsExtra} años de proyección`;
@@ -1703,7 +1760,18 @@ function calcAccum(){
     ? 'Bajo Art. 151, el retiro a partir de los 65 puede tener tratamiento fiscal preferente conforme a condiciones aplicables.'
     : 'Capital proyectado a los 65 años bajo este escenario ilustrativo.';
 
-  if(edadFinPlan < 60){
+  if(edadProyeccion > 65){
+    setEtapaClass(e1,'etapa-60');
+    if(edad <= 65){
+      fillEtapa(e1,'Etapa 1','Referencia a los 65 años',money(fondo65Referencia),'65 años','Capital proyectado a esa edad; las aportaciones continúan según el plazo elegido.',tagFiscal65);
+    } else {
+      fillEtapa(e1,'Etapa 1','Capital inicial',money(lump),edad+' años','Punto de partida de la simulación.','Inicio');
+    }
+    setEtapaClass(e2,'etapa-plan');
+    fillEtapa(e2,'Etapa 2','Fin estimado del periodo de aportación',money(fondoPlan),edadFinPlan+' años','Capital proyectado al cierre del plazo completo.','Fin de aportaciones');
+    setEtapaClass(e3,'etapa-65');
+    fillEtapa(e3,'Etapa 3','Ingreso mensual estimado desde los '+edadProyeccion,'Ver ingreso',edadProyeccion+' años en adelante','Referencia mensual sobre el capital al concluir el plazo. No confirma elegibilidad contractual.',tagFiscal65);
+  } else if(edadFinPlan < 60){
     setEtapaClass(e1,'etapa-plan');
     fillEtapa(e1,'Etapa 1','Fin estimado del periodo de aportación',money(fondoPlan),Math.round(edadFinPlan)+' años','Capital proyectado al cierre del periodo de aportaciones.','Fin de aportaciones');
 
@@ -1738,7 +1806,7 @@ function calcAccum(){
   // Art. 93 → mostrar dual (60 y 65); Art.151 o ninguno → solo 65
   const dual = $('ingresoDual');
   const single = $('ingresoSingle');
-  if(es93) {
+  if(es93 && (limitar65 || edad <= 60)) {
     if(dual) dual.style.display = 'grid';
     if(single) single.style.display = 'none';
     if($('ingresoNote')) $('ingresoNote').textContent = 'Con Art. 93, el retiro puede aplicar desde los 60 años conforme a condiciones fiscales y contractuales. El ingreso mensual es una referencia ilustrativa.';
@@ -1748,11 +1816,11 @@ function calcAccum(){
     if($('ingresoNote')) $('ingresoNote').textContent = es151
       ? 'Con Art. 151, el tratamiento fiscal preferente puede aplicar a partir de los 65 años conforme a condiciones fiscales y contractuales. El ingreso mensual es una referencia ilustrativa.'
       : 'El ingreso mensual es una referencia ilustrativa. La disposición del capital depende de las condiciones del producto y normativa aplicable.';
-    if($('singleTag')) $('singleTag').textContent = 'Desde los 65 años' + (es151 ? ' · Art. 151' : '');
+    if($('singleTag')) $('singleTag').textContent = 'Desde los '+edadProyeccion+' años' + (es151 ? ' · Art. 151' : es93 ? ' · Art. 93' : '');
     if($('singleExento')) {
-      $('singleExento').textContent = es151 ? 'Posible tratamiento fiscal preferente' : 'Consulta condiciones fiscales';
-      $('singleExento').style.background = es151 ? '' : '#f1f5f9';
-      $('singleExento').style.color = es151 ? '' : '#64748b';
+      $('singleExento').textContent = (es151 || es93) ? 'Posible tratamiento fiscal preferente' : 'Consulta condiciones fiscales';
+      $('singleExento').style.background = (es151 || es93) ? '' : '#f1f5f9';
+      $('singleExento').style.color = (es151 || es93) ? '' : '#64748b';
     }
     if($('capitalBase65Single')) $('capitalBase65Single').textContent = money(fondo65);
   }
@@ -1763,6 +1831,10 @@ function calcAccum(){
     $('exento65Tag').style.background = (es93 || es151) ? '' : '#f1f5f9';
     $('exento65Tag').style.color = (es93 || es151) ? '' : '#64748b';
   }
+  $('dualEndTag').textContent = 'Desde los '+edadProyeccion+' años';
+  $('dualEndCaption').textContent = 'Durante 20 años · sobre capital a los '+edadProyeccion;
+  $('singleEndCaption').textContent = 'Durante 20 años · sobre capital proyectado a los '+edadProyeccion;
+  $('isrImpactoLabel').textContent = '2. Impacto proyectado a los '+edadProyeccion;
   if($('capitalBase65')) $('capitalBase65').textContent = money(fondo65);
   if($('capitalBase60')) $('capitalBase60').textContent = fondo60 ? money(fondo60) : money(fondoPlan);
 
@@ -1773,10 +1845,11 @@ function calcAccum(){
   if($('ingresoSingle')) $('ingresoSingle').classList.toggle('with-tax-card', mostrarTaxPrimerAno);
   if($('taxFirstCard')) $('taxFirstCard').classList.toggle('vis', mostrarTaxPrimerAno);
   if(mostrarTaxPrimerAno){
-    const tasaTxt = (isrPct*100).toFixed(0) + '%';
+    const tasaTxt = (isrPct*100).toFixed(2) + '%';
     if($('taxFirstAmount')) $('taxFirstAmount').textContent = money(devolucionFiscalPrimerAno);
     if($('taxFirstFormula')) $('taxFirstFormula').textContent =
-      'Estimación basada en la aportación anual y el porcentaje seleccionado.';
+      'Base deducible estimada: '+money(aportacionDeduciblePrimerAno)+' × '+tasaTxt+
+      (ingresoMensualCliente>0 ? ' · Tope anual: '+money(topeDeducible) : ' · Sin ingreso capturado; tope no calculado.');
   }
 
   // ── Bloque ISR Art. 151 ─────────────────────────
@@ -1789,7 +1862,7 @@ function calcAccum(){
     if($('isrImpacto65')) $('isrImpacto65').textContent = money(impactoISR65);
     if($('isrCrecimiento')) $('isrCrecimiento').textContent = money(rendimientoISRReinvertido);
     if($('isrExplain')) $('isrExplain').textContent =
-      'La reinversión fiscal estimada se calcula año con año durante el periodo de aportaciones, no como un pago único al final. En este escenario se asume que cada devolución estimada de ISR se reinvierte al fondo y permanece invertida hasta los 65 años. Por eso el impacto proyectado puede ser mayor que el ISR reinvertido nominalmente. Esta lectura es ilustrativa y no representa garantía de devolución, rendimiento ni asesoría fiscal personalizada.';
+      'La reinversión fiscal estimada se calcula año con año durante el periodo de aportaciones, no como un pago único al final. En este escenario se asume que cada devolución estimada de ISR se reinvierte al fondo y permanece invertida hasta los '+edadProyeccion+' años. Por eso el impacto proyectado puede ser mayor que el ISR reinvertido nominalmente. Esta lectura es ilustrativa y no representa garantía de devolución, rendimiento ni asesoría fiscal personalizada.';
   }
 
   // ── Params panel ────────────────────────────────
@@ -1827,7 +1900,7 @@ function calcAccum(){
   $('compPlan').textContent = money(fondoPlan);
   $('compPlanAge').textContent = `A los ${Math.round(edadFinPlan)} años · ${yrsAport} años de aportación`;
   const ventaja = fondoPlan - colchonNominal;
-  $('compMessage').textContent = `Comparativo al término del periodo de aportaciones (no a los 65). El plan proyectado genera ${money(ventaja)} más que guardar el dinero sin rendimiento — ${((ventaja/colchonNominal)*100).toFixed(0)}% adicional estimado.`;
+  $('compMessage').textContent = `Comparativo al término del periodo de aportaciones (a los ${edadFinPlan} años). El plan proyectado genera ${money(ventaja)} más que guardar el dinero sin rendimiento — ${((ventaja/colchonNominal)*100).toFixed(0)}% adicional estimado.`;
 
   actualizarGrafica(chartLabels,chartData);
   calcRet();
@@ -1919,7 +1992,7 @@ function calcRet(){
     const interes = saldo*iNom;
     const retiro = PMT;
     const saldoDesp = Math.max(0,saldo+interes-retiro);
-    const edadTxt = 65+Math.floor(m/12);
+    const edadTxt = (reportState.edadProyeccion || 65)+Math.floor(m/12);
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
@@ -1949,7 +2022,7 @@ function pmtParaFondo65(delayYears){
   const lump = parseFloat($('lumpSum').value || 0);
 
   const edadNueva = edadHoy + delayYears;
-  const yrsTo65nuevo = Math.max(0,65-edadNueva);
+  const yrsTo65nuevo = Math.max(0,(reportState.edadProyeccion || 65)-edadNueva);
   const yrsAportNuevo = Math.min(planYears,yrsTo65nuevo);
   const yrsExtraNuevo = Math.max(0,yrsTo65nuevo-yrsAportNuevo);
   if(yrsAportNuevo <= 0) return null;
@@ -1996,20 +2069,33 @@ function actualizarReporteBase(){
   $('rptAdvisorPhone').textContent = reportState.advisorPhone || advisorPhone();
 
   const edadFinRpt = Math.round(reportState.edadFinPlan || 0);
+  const edadProyeccion = reportState.edadProyeccion || 65;
+  $('rptISRImpactoLabel').textContent = '2. Impacto proyectado a los '+edadProyeccion;
   const casoRpt = reportState.edadFinPlan < 60 ? 'Caso A · termina antes de los 60'
     : reportState.edadFinPlan < 65 ? 'Caso B · termina entre 60 y 65'
-    : 'Caso C · corte ilustrativo a los 65';
+    : edadFinRpt === 65 ? 'Caso C · corte ilustrativo a los 65'
+    : 'Plazo completo · aportaciones después de los 65';
 
   $('rptFondoPlanExec').textContent = reportState.fondo65 ? money(reportState.fondo65) : '—';
   $('rptFondoPlanExecSub').textContent = reportState.edadFinPlan
-    ? `Capital proyectado a los 65 años bajo escenario ilustrativo. ${casoRpt}; fin estimado del periodo: ${edadFinRpt} años. No constituye garantía de rendimiento ni promesa de pago.`
+    ? `Capital proyectado a los ${edadProyeccion} años bajo escenario ilustrativo. ${casoRpt}; fin estimado del periodo: ${edadFinRpt} años. No constituye garantía de rendimiento ni promesa de pago.`
     : 'Capital proyectado bajo escenario ilustrativo. No constituye garantía de rendimiento ni promesa de pago.';
   $('rptAportMensual').textContent = money(base);
   $('rptPlazo').textContent = reportState.planYears ? `${reportState.planYears} años` : '—';
   $('rptTotalAportado').textContent = reportState.totalAportado ? money(reportState.totalAportado) : '—';
   $('rptIngresoMensual').textContent = reportState.ingresoMensual ? money(reportState.ingresoMensual) : '—';
 
-  if(reportState.edadFinPlan < 60){
+  if(edadProyeccion > 65){
+    $('rptMomento1Label').textContent = reportState.edad<=65 ? 'Referencia a los 65 años' : 'Capital inicial';
+    $('rptEdadFinAport').textContent = (reportState.edad<=65?65:reportState.edad)+' años';
+    $('rptFondoFinAport').textContent = money(reportState.edad<=65 ? reportState.fondo65Referencia : Number($('lumpSum').value)||0);
+    $('rptMomento2Label').textContent = 'Fin estimado del periodo de aportación';
+    $('rptMomento2Edad').textContent = edadFinRpt+' años';
+    $('rptFondo60').textContent = money(reportState.fondoPlan);
+    $('rptMomento3Label').textContent = 'Ingreso mensual estimado desde los '+edadProyeccion;
+    $('rptMomento3Edad').textContent = edadProyeccion+' años en adelante';
+    $('rptFondo65Moment').textContent = money(reportState.ingresoMensual);
+  } else if(reportState.edadFinPlan < 60){
     $('rptMomento1Label').textContent = 'Fin estimado del periodo de aportación';
     $('rptEdadFinAport').textContent = `${edadFinRpt} años`;
     $('rptFondoFinAport').textContent = reportState.fondoPlan ? money(reportState.fondoPlan) : '—';
@@ -2050,7 +2136,7 @@ function actualizarReporteBase(){
   }
   $('rptRow2').style.display = '';
   $('rptNotaMomentos').style.display = '';
-  $('rptNotaMomentos').textContent = 'Momentos mostrados conforme a edad actual, plazo de aportación y corte ilustrativo a los 65 años. Montos sujetos a condiciones del producto, permanencia, supuestos de rendimiento y normativa aplicable.';
+  $('rptNotaMomentos').textContent = 'Momentos mostrados conforme a edad actual, plazo de aportación y horizonte ilustrativo a los '+edadProyeccion+' años. La simulación no confirma elegibilidad ni permanencia contractual. Montos sujetos a condiciones del producto, supuestos de rendimiento y normativa aplicable.';
 
   $('rptNombre').textContent = reportState.nombre || '—';
   $('rptEdad').textContent = reportState.edad ? `${reportState.edad} años` : '—';
@@ -2062,9 +2148,9 @@ function actualizarReporteBase(){
   $('rptInflacionUsada').textContent = `${infl.toFixed(1)}% anual`;
 
   const mostrarISR151 = reportState.regimenFiscal === '151' && reportState.isrPct > 0 && reportState.benefFiscal > 0;
-  if(mostrarISR151){
+  if(reportState.regimenFiscal === '151'){
     $('rptSupuestosFiscal').textContent =
-      `Tratamiento fiscal simulado: Art. 151, devolución ISR estimada de ${reportState.isrPct.toFixed(0)}% reinvertida. Valores ilustrativos sujetos a situación fiscal del contribuyente y requisitos aplicables.`;
+      `Art. 151 · ${reportState.ingresoMensualCliente>0?'Ingreso mensual gravable: '+money(reportState.ingresoMensualCliente):'Sin ingreso capturado; tope no calculado'} · tasa marginal ${reportState.isrPct.toFixed(2)}% · base deducible estimada del primer año: ${money(reportState.aportacionDeduciblePrimerAno)} · devolución estimada: ${money(reportState.devolucionFiscalPrimerAno)} (${reportState.reinversionFiscal?'con':'sin'} reinversión). Valores ilustrativos sujetos a situación fiscal y requisitos aplicables.`;
   } else if(reportState.regimenFiscal === '93'){
     $('rptSupuestosFiscal').textContent = 'Tratamiento fiscal simulado: Art. 93. Valores ilustrativos sujetos a condiciones fiscales y contractuales aplicables.';
   } else {
@@ -2077,7 +2163,7 @@ function actualizarReporteBase(){
       $('rptISRReinvertido').textContent = money(reportState.benefFiscal);
       $('rptISRImpacto65').textContent = money(reportState.impactoISR65);
       if($('rptISRCrecimiento')) $('rptISRCrecimiento').textContent = money(reportState.rendimientoISRReinvertido);
-      $('rptISRNota').textContent = `La reinversión fiscal estimada se calcula año con año durante el periodo de aportaciones, no como un pago único al final. En este escenario se asume que cada devolución estimada de ISR se reinvierte al fondo y permanece invertida hasta los 65 años. Por eso, el impacto proyectado (${money(reportState.impactoISR65)}) puede ser mayor que el ISR reinvertido nominalmente (${money(reportState.benefFiscal)}), ya que incluye un crecimiento estimado atribuible de ${money(reportState.rendimientoISRReinvertido)}. Esta lectura es ilustrativa y no representa garantía de devolución, rendimiento ni asesoría fiscal personalizada.`;
+      $('rptISRNota').textContent = `La reinversión fiscal estimada se calcula año con año durante el periodo de aportaciones, no como un pago único al final. En este escenario se asume que cada devolución estimada de ISR se reinvierte al fondo y permanece invertida hasta los ${edadProyeccion} años. Por eso, el impacto proyectado (${money(reportState.impactoISR65)}) puede ser mayor que el ISR reinvertido nominalmente (${money(reportState.benefFiscal)}), ya que incluye un crecimiento estimado atribuible de ${money(reportState.rendimientoISRReinvertido)}. Esta lectura es ilustrativa y no representa garantía de devolución, rendimiento ni asesoría fiscal personalizada.`;
     }
   }
 
@@ -2091,7 +2177,7 @@ function actualizarReporteBase(){
   $('rpt5Delta').textContent = deltaTxt(pmt5);
 
   $('rptMensajePosponer').textContent =
-    `Bajo esta simulación, postergar el inicio puede requerir una aportación mensual mayor para buscar un escenario similar a los 65 años.`;
+    `Bajo esta simulación, postergar el inicio puede requerir una aportación mensual mayor para buscar un escenario similar a los ${edadProyeccion} años.`;
 
 
 }
@@ -2122,11 +2208,11 @@ $('pmt').addEventListener('input',()=>{
   linkWhatsApp();
 });
 
-['edad','years','metaHoy','rate','inflation','lumpSum'].forEach(id=>{
+['edad','years','metaHoy','rate','inflation','lumpSum','limitar65'].forEach(id=>{
   $(id).addEventListener('change',updateSuggestion);
 });
 
-['lumpSum','regimenFiscal','isrPct','reinvertISR','advisorName','advisorPhone','nombreOpt'].forEach(id=>{
+['lumpSum','regimenFiscal','ingresoMensualCliente','reinvertISR','advisorName','advisorPhone','nombreOpt'].forEach(id=>{
   $(id).addEventListener('change',linkWhatsApp);
   $(id).addEventListener('input',linkWhatsApp);
 });
